@@ -1,0 +1,1172 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NANOBIT Mobile P2P UNO</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        /* RESET AND GLOBAL MOBILE PROTECTIONS */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #0b0b0d;
+            color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* HARDWARE ACCELERATED ANIMATIONS */
+        @keyframes progressAnimation {
+            0% { width: 0%; }
+            100% { width: 100%; }
+        }
+        @keyframes pulseIndicator {
+            0% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.9; }
+        }
+        @keyframes glowPass {
+            0% { box-shadow: 0 0 8px rgba(255, 204, 0, 0.4); border-color: #ffcc00; }
+            50% { box-shadow: 0 0 18px rgba(255, 204, 0, 0.8); border-color: #ffffff; }
+            100% { box-shadow: 0 0 8px rgba(255, 204, 0, 0.4); border-color: #ffcc00; }
+        }
+
+        /* SPLASH INTRO SCREEN */
+        #splash-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #0f0f12 url('https://assets.nintendo.com/image/upload/ar_16:9,c_lpad,w_1240/b_white/f_auto/q_auto/store/software/switch/70010000034088/ac97854c142c719f8ae843106d43511db61822eb9bdb78e2c1a98ea0ae3b6c08') no-repeat center center;
+            background-size: contain;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding-bottom: 15vh;
+            transition: opacity 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .loading-container {
+            width: 65%;
+            max-width: 280px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .loading-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff3333, #ff6666);
+            border-radius: 20px;
+            animation: progressAnimation 1.2s cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
+        }
+
+        /* LOBBY PANEL */
+        #lobby-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1;
+            width: 100vw;
+            padding: 24px;
+            background: linear-gradient(rgba(10, 10, 12, 0.84), rgba(10, 10, 12, 0.96)), 
+                        url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQoDeIpuUqShIofQSPEY-WczNDWKyNOqdGZtQ&s') no-repeat center center;
+            background-size: cover;
+        }
+        .auth-card {
+            background: rgba(24, 24, 28, 0.92);
+            padding: 35px 25px;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            text-align: center;
+            width: 100%;
+            max-width: 350px;
+        }
+        .auth-card h1 {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #ff3333;
+            letter-spacing: -1px;
+            margin-bottom: 6px;
+            text-shadow: 0 4px 10px rgba(255,51,51,0.2);
+        }
+        .auth-card p {
+            font-size: 0.85rem;
+            color: #8e8e93;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* UI ELEMENTS */
+        .input-group {
+            width: 100%;
+            position: relative;
+            margin-bottom: 16px;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 16px;
+            border: 2px solid #2c2c2e;
+            background: #1c1c1e;
+            color: #ffffff;
+            border-radius: 14px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            text-align: center;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        input[type="text"]:focus {
+            border-color: #ff3333;
+            background: #252528;
+            box-shadow: 0 0 0 4px rgba(255,51,51,0.15);
+        }
+        .ui-btn {
+            width: 100%;
+            padding: 16px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 14px;
+            border: none;
+            color: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .ui-btn:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .ui-btn:active {
+            transform: scale(0.96);
+            opacity: 0.9;
+        }
+        #btn-action-host {
+            background: linear-gradient(135deg, #34c759, #28a745);
+            margin-bottom: 14px;
+        }
+        #btn-action-join {
+            background: linear-gradient(135deg, #ff3b30, #d9231a);
+        }
+        .panel-divider {
+            margin: 20px 0;
+            color: #48484a;
+            font-size: 0.75rem;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .panel-divider::before, .panel-divider::after {
+            content: "";
+            flex-grow: 1;
+            background: #2c2c2e;
+            height: 1px;
+            margin: 0 10px;
+        }
+
+        /* GAME ARENA SCENE LAYOUT */
+        #game-arena-wrapper {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            flex-grow: 1;
+            width: 100vw;
+            padding: env(safe-area-inset-top) 12px 10px 12px;
+        }
+        .game-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 6px;
+            border-bottom: 1px solid #1c1c1e;
+        }
+        #turn-feedback-node {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: #ffcc00;
+            letter-spacing: -0.3px;
+            animation: pulseIndicator 2s infinite ease-in-out;
+        }
+        .meta-status-badges {
+            display: flex;
+            gap: 8px;
+        }
+        .room-badge {
+            background: rgba(255,204,0,0.15);
+            border: 1px solid rgba(255,204,0,0.3);
+            color: #ffcc00;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+        }
+        .opponent-badge {
+            background: rgba(255, 45, 85, 0.15);
+            border: 1px solid rgba(255, 45, 85, 0.3);
+            color: #ff2d55;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+        }
+
+        /* ARENA DECKS FIELD MAT */
+        .board-center-deck {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 35px;
+            position: relative;
+        }
+        .pile-meta-box {
+            text-align: center;
+        }
+        .meta-label {
+            font-size: 0.65rem;
+            font-weight: bold;
+            color: #636366;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 8px;
+        }
+
+        /* PROCEDURAL RENDERING ENGINE CARDS */
+        .uno-procedural-card {
+            width: 90px;
+            height: 138px;
+            border-radius: 10px;
+            box-sizing: border-box;
+            border: 3px solid #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 6px;
+            font-weight: 900;
+            position: relative;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.6);
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .uno-procedural-card::before {
+            content: "";
+            position: absolute;
+            width: 110px;
+            height: 75px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 50%;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) rotate(-25deg);
+            z-index: 1;
+        }
+        .card-corner-val {
+            font-size: 0.9rem;
+            align-self: flex-start;
+            line-height: 1;
+            z-index: 2;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
+        }
+        .card-corner-val.bottom-flip {
+            align-self: flex-end;
+            transform: rotate(180deg);
+        }
+        .card-center-val {
+            font-size: 2rem;
+            font-weight: 900;
+            z-index: 2;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+            letter-spacing: -1px;
+        }
+
+        /* DRAW DECK NODE DESIGN */
+        #draw-deck-node {
+            background: radial-gradient(circle, #ff2d55 0%, #a20f2e 100%);
+            border: 3px solid #ff5a79;
+            width: 90px;
+            height: 138px;
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 1.1rem;
+            letter-spacing: -0.5px;
+            color: #ffffff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        #draw-deck-node.deck-active-glow {
+            box-shadow: 0 0 15px #ff3b30, 0 8px 20px rgba(0,0,0,0.5);
+            border-color: #ffffff;
+        }
+        #draw-deck-node:active {
+            transform: scale(0.92);
+        }
+        .discard-placeholder {
+            width: 94px;
+            height: 142px;
+            border: 2px dashed #2c2c2e;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ACTIONS ACTION BAR DISPLAY LAYER */
+        .dynamic-action-bar {
+            display: flex;
+            justify-content: center;
+            padding: 10px;
+            gap: 10px;
+            width: 100%;
+        }
+        #btn-trigger-launch {
+            background: linear-gradient(135deg, #ffcc00, #ff9500);
+            color: #000000;
+            font-weight: 800;
+            max-width: 200px;
+        }
+        #btn-pass-turn {
+            background: linear-gradient(135deg, #8e8e93, #636366);
+            color: #ffffff;
+            font-weight: 800;
+            max-width: 180px;
+        }
+
+        /* BOTTOM PLAYER HAND PANEL CONTAINER */
+        .south-hand-panel {
+            background: #141417;
+            border-top: 1px solid #242429;
+            border-radius: 24px 24px 0 0;
+            padding: 16px 12px 16px 12px;
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.4);
+            margin-bottom: env(safe-area-inset-bottom);
+        }
+        .hand-header-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding: 0 4px;
+        }
+        .hand-header-info span {
+            font-size: 0.75rem;
+            color: #8e8e93;
+            font-weight: 700;
+        }
+        #hand-scroll-track {
+            display: flex;
+            gap: 12px;
+            min-height: 155px;
+            overflow-x: auto;
+            padding: 8px 4px;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+        #hand-scroll-track::-webkit-scrollbar {
+            display: none;
+        }
+        .hand-card-wrapper {
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .hand-card-wrapper:hover {
+            transform: translateY(-12px);
+        }
+
+        /* COLOURED WILD WINDOW SYSTEMS */
+        #wild-picker-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #wild-picker-overlay.modal-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .picker-grid-box {
+            background: #1c1c1e;
+            padding: 25px;
+            border-radius: 24px;
+            width: 85%;
+            max-width: 300px;
+            text-align: center;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+        }
+        .picker-grid-box h3 {
+            margin-bottom: 20px;
+            font-size: 1.1rem;
+            font-weight: 800;
+        }
+        .quadrant-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .color-quad-btn {
+            height: 70px;
+            border-radius: 14px;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-q-red    { background: #ff3b30; }
+        .btn-q-yellow { background: #ffcc00; }
+        .btn-q-green  { background: #34c759; }
+        .btn-q-blue   { background: #007aff; }
+
+        /* THE GOOD CINEMATIC GAME CLOSURE PANEL OVERLAY */
+        #victory-screen-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, #1a1a24 0%, #070709 100%);
+            z-index: 20000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease-in-out;
+        }
+        #victory-screen-overlay.victory-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .victory-title {
+            font-size: 3.5rem;
+            font-weight: 900;
+            letter-spacing: -1px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+        .title-win {
+            color: #34c759;
+            text-shadow: 0 0 30px rgba(52, 199, 89, 0.6);
+        }
+        .title-lose {
+            color: #ff3b30;
+            text-shadow: 0 0 30px rgba(255, 59, 48, 0.6);
+        }
+        .victory-subtitle {
+            font-size: 1.1rem;
+            color: #a2a2a7;
+            margin-bottom: 40px;
+            max-width: 280px;
+            line-height: 1.4;
+        }
+        #btn-game-restart {
+            background: linear-gradient(135deg, #ffcc00, #ff9500);
+            color: #000000;
+            font-weight: 900;
+            font-size: 1.1rem;
+            max-width: 240px;
+            padding: 18px;
+            box-shadow: 0 10px 25px rgba(255, 149, 0, 0.4);
+        }
+
+        .hidden { display: none !important; }
+        .active-glow {
+            animation: glowPass 1.5s infinite ease-in-out !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="splash-screen">
+        <div class="loading-container">
+            <div class="loading-bar"></div>
+        </div>
+    </div>
+
+    <div id="lobby-panel" class="hidden">
+        <div class="auth-card">
+            <h1> P2P UNO NANOBIT cc</h1>
+            <p>Direct Command Stream Engine</p>
+            
+            <button class="ui-btn" id="btn-action-host">Host Strategy Room</button>
+            <div class="panel-divider">OR CONNECT UNIFIED</div>
+            <div class="input-group">
+                <input type="text" id="node-target-id" placeholder="Paste Room Code" maxlength="9">
+            </div>
+            <button class="ui-btn" id="btn-action-join">Join Match Connection</button>
+        </div>
+    </div>
+
+    <div id="game-arena-wrapper" class="hidden">
+        <div class="game-top-bar">
+            <div id="turn-feedback-node">Initializing Systems...</div>
+            <div class="meta-status-badges">
+                <div class="opponent-badge">OPPONENT: <span id="opp-card-lbl-output">0</span></div>
+                <div class="room-badge">ROOM: <span id="code-lbl-output">----</span></div>
+            </div>
+        </div>
+
+        <div class="board-center-deck">
+            <div class="pile-meta-box">
+                <div class="meta-label">DRAW PILING</div>
+                <div id="draw-deck-node">UNO</div>
+            </div>
+            <div class="pile-meta-box">
+                <div class="meta-label">DISCARD MAT</div>
+                <div id="discard-placeholder-node" class="discard-placeholder">
+                    <div id="discard-live-view" class="hidden"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dynamic-action-bar">
+            <button class="ui-btn hidden" id="btn-trigger-launch">⚡ Start Match</button>
+            <button class="ui-btn hidden" id="btn-pass-turn">⏭️ Pass Turn</button>
+        </div>
+
+        <div class="south-hand-panel">
+            <div class="hand-header-info">
+                <span>YOUR HAND INFRASTRUCTURE</span>
+                <span id="hand-count-lbl">Cards: 0</span>
+            </div>
+            <div id="hand-scroll-track"></div>
+        </div>
+    </div>
+
+    <div id="wild-picker-overlay">
+        <div class="picker-grid-box">
+            <h3>SELECT ACTIVE WIRE COLOR</h3>
+            <div class="quadrant-container">
+                <button class="color-quad-btn btn-q-red" onclick="selectWildColorFinal('red')"></button>
+                <button class="color-quad-btn btn-q-yellow" onclick="selectWildColorFinal('yellow')"></button>
+                <button class="color-quad-btn btn-q-green" onclick="selectWildColorFinal('green')"></button>
+                <button class="color-quad-btn btn-q-blue" onclick="selectWildColorFinal('blue')"></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="victory-screen-overlay">
+        <div id="endgame-status-title" class="victory-title">VICTORY!</div>
+        <div id="endgame-status-subtitle" class="victory-subtitle">Cleared your infrastructure hand perfectly!</div>
+        <button class="ui-btn" id="btn-game-restart">Play Another Match</button>
+    </div>
+
+    <script>
+    const networkConfigIceOptions = {
+        'config': {
+            'iceServers': [
+                { 'urls': 'stun:stun.l.google.com:19302' },
+                { 'urls': 'stun:stun1.l.google.com:19302' },
+                { 'urls': 'stun:stun2.l.google.com:19302' }
+            ],
+            'sdpSemantics': 'unified-plan'
+        }
+    };
+
+    let networkPeer = null;
+    let dataChannelConnection = null;
+    let establishedConnectionsPool = [];
+    let stateIsHostRole = false;
+    let computedMyPeerID = "";
+    
+    let runtimeEngineGameState = {
+        deckStream: [],
+        discardHistory: [],
+        connectedPlayersMap: {},
+        playerTurnExecutionOrder: [],
+        activeTurnIndex: 0,
+        gameSystemActive: false,
+        forcedDeclaredColor: "",
+        hasDrawnThisTurn: false,
+        matchWinnerID: ""
+    };
+
+    const nodeSplash = document.getElementById('splash-screen');
+    const nodeLobby = document.getElementById('lobby-panel');
+    const nodeArena = document.getElementById('game-arena-wrapper');
+    const txtStatus = document.getElementById('turn-feedback-node');
+    const txtCodeLabel = document.getElementById('code-lbl-output');
+    const txtOpponentCardsLabel = document.getElementById('opp-card-lbl-output');
+    const poolHandScrollTrack = document.getElementById('hand-scroll-track');
+    const viewPlaceholderDiscard = document.getElementById('discard-placeholder-node');
+    const layoutHostControlBar = document.getElementById('btn-trigger-launch');
+    const btnPassTurn = document.getElementById('btn-pass-turn');
+    const lblHandCount = document.getElementById('hand-count-lbl');
+    const overlayWildModal = document.getElementById('wild-picker-overlay');
+    const viewDrawPileButton = document.getElementById('draw-deck-node');
+    const btnJoinAction = document.getElementById('btn-action-join');
+    
+    const overlayVictory = document.getElementById('victory-screen-overlay');
+    const txtVictoryTitle = document.getElementById('endgame-status-title');
+    const txtVictorySubtitle = document.getElementById('endgame-status-subtitle');
+    const btnRestartGame = document.getElementById('btn-game-restart');
+
+    window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+            nodeSplash.style.opacity = '0';
+            setTimeout(() => {
+                nodeSplash.classList.add('hidden');
+                nodeLobby.classList.remove('hidden');
+            }, 600);
+        }, 1200);
+    });
+
+    function buildStandaloneUnoDeck() {
+        let temporaryDeckArray = [];
+        let internalCardID = 0;
+        const colorIndexingOrder = ["red", "yellow", "green", "blue"];
+        const stylesMap = {
+            red: "linear-gradient(135deg, #ff3b30, #c61a09)",
+            yellow: "linear-gradient(135deg, #ffcc00, #d4a017)",
+            green: "linear-gradient(135deg, #34c759, #1b8a34)",
+            blue: "linear-gradient(135deg, #007aff, #0b53a7)",
+            wild: "linear-gradient(135deg, #2c2c2e, #1c1c1e)"
+        };
+
+        colorIndexingOrder.forEach(color => {
+            for (let num = 0; num <= 9; num++) {
+                temporaryDeckArray.push({
+                    uniqueID: `card_${internalCardID++}`,
+                    color: color,
+                    value: num.toString(),
+                    background: stylesMap[color],
+                    textColor: "#ffffff"
+                });
+                if (num !== 0) {
+                    temporaryDeckArray.push({
+                        uniqueID: `card_${internalCardID++}`,
+                        color: color,
+                        value: num.toString(),
+                        background: stylesMap[color],
+                        textColor: "#ffffff"
+                    });
+                }
+            }
+            for (let copy = 0; copy < 2; copy++) {
+                temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: color, value: "🚫", background: stylesMap[color], textColor: "#ffffff" });
+                temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: color, value: "⇄", background: stylesMap[color], textColor: "#ffffff" });
+                temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: color, value: "+2", background: stylesMap[color], textColor: "#ffffff" });
+            }
+        });
+
+        for (let copy = 0; copy < 4; copy++) {
+            temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: "wild", value: "🎨", background: stylesMap["wild"], textColor: "#ffffff" });
+            temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: "wild", value: "+4", background: stylesMap["wild"], textColor: "#ffffff" });
+        }
+
+        for (let endPointer = temporaryDeckArray.length - 1; endPointer > 0; endPointer--) {
+            const targetedRandomIndex = Math.floor(Math.random() * (endPointer + 1));
+            const placeholderValue = temporaryDeckArray[endPointer];
+            temporaryDeckArray[endPointer] = temporaryDeckArray[targetedRandomIndex];
+            temporaryDeckArray[targetedRandomIndex] = placeholderValue;
+        }
+
+        return temporaryDeckArray;
+    }
+
+    function createProceduralCardElement(cardObject) {
+        const cardContainer = document.createElement('div');
+        cardContainer.className = "uno-procedural-card";
+        cardContainer.style.background = cardObject.background;
+        cardContainer.style.color = cardObject.textColor;
+
+        if (cardObject.color === "wild") {
+            cardContainer.style.borderColor = "#9c27b0";
+        }
+
+        const cornerTop = document.createElement('div');
+        cornerTop.className = "card-corner-val";
+        cornerTop.innerText = cardObject.value;
+
+        const centerVal = document.createElement('div');
+        centerVal.className = "card-center-val";
+        centerVal.innerText = cardObject.value;
+
+        const cornerBottom = document.createElement('div');
+        cornerBottom.className = "card-corner-val bottom-flip";
+        cornerBottom.innerText = cardObject.value;
+
+        cardContainer.appendChild(cornerTop);
+        cardContainer.appendChild(centerVal);
+        cardContainer.appendChild(cornerBottom);
+
+        return cardContainer;
+    }
+
+    // HOST SETUP
+    document.getElementById('btn-action-host').addEventListener('click', () => {
+        stateIsHostRole = true;
+        computedMyPeerID = 'UNO-' + Math.floor(1000 + Math.random() * 9000);
+        
+        networkPeer = new Peer(computedMyPeerID, networkConfigIceOptions);
+
+        networkPeer.on('open', (assignedID) => {
+            txtCodeLabel.innerText = assignedID;
+            nodeLobby.classList.add('hidden');
+            nodeArena.classList.remove('hidden');
+            layoutHostControlBar.classList.remove('hidden');
+            txtStatus.innerText = "Lobby active. Share code!";
+            
+            runtimeEngineGameState.connectedPlayersMap[assignedID] = { currentHand: [] };
+            runtimeEngineGameState.playerTurnExecutionOrder = [assignedID];
+        });
+
+        networkPeer.on('connection', (incomingDataConnection) => {
+            establishedConnectionsPool.push(incomingDataConnection);
+            runtimeEngineGameState.connectedPlayersMap[incomingDataConnection.peer] = { currentHand: [] };
+            runtimeEngineGameState.playerTurnExecutionOrder = [computedMyPeerID, incomingDataConnection.peer];
+            
+            txtStatus.innerText = "Guest linked! Launch match.";
+            
+            incomingDataConnection.on('data', (transmittedPacket) => {
+                routeIncomingNetworkPackets(transmittedPacket, incomingDataConnection.peer);
+            });
+        });
+    });
+
+    // JOIN SETUP
+    btnJoinAction.addEventListener('click', () => {
+        const inputStringCode = document.getElementById('node-target-id').value.trim().toUpperCase();
+        if (!inputStringCode) return alert("Room code required!");
+
+        btnJoinAction.disabled = true;
+        btnJoinAction.innerText = "Binding Socket...";
+        stateIsHostRole = false;
+
+        if(networkPeer) networkPeer.destroy();
+
+        networkPeer = new Peer(networkConfigIceOptions);
+
+        networkPeer.on('open', (generatedClientPeerID) => {
+            computedMyPeerID = generatedClientPeerID;
+            dataChannelConnection = networkPeer.connect(inputStringCode, { reliable: true });
+
+            dataChannelConnection.on('open', () => {
+                txtCodeLabel.innerText = inputStringCode;
+                nodeLobby.classList.add('hidden');
+                nodeArena.classList.remove('hidden');
+                txtStatus.innerText = "Synchronized. Awaiting dealer...";
+            });
+
+            dataChannelConnection.on('data', (transmittedPacket) => {
+                routeIncomingNetworkPackets(transmittedPacket, null);
+            });
+
+            dataChannelConnection.on('close', () => {
+                btnJoinAction.disabled = false;
+                btnJoinAction.innerText = "Join Match Connection";
+            });
+        });
+
+        networkPeer.on('error', (err) => {
+            btnJoinAction.disabled = false;
+            btnJoinAction.innerText = "Join Match Connection";
+        });
+    });
+
+    layoutHostControlBar.addEventListener('click', () => {
+        if (!stateIsHostRole) return;
+        initiateMatchSetupCycle();
+    });
+
+    function initiateMatchSetupCycle() {
+        runtimeEngineGameState.deckStream = buildStandaloneUnoDeck();
+        runtimeEngineGameState.discardHistory = [];
+        runtimeEngineGameState.forcedDeclaredColor = "";
+        runtimeEngineGameState.hasDrawnThisTurn = false;
+        runtimeEngineGameState.matchWinnerID = "";
+        
+        runtimeEngineGameState.playerTurnExecutionOrder.forEach(playerID => {
+            runtimeEngineGameState.connectedPlayersMap[playerID].currentHand = [];
+            for (let dealStep = 0; dealStep < 7; dealStep++) {
+                runtimeEngineGameState.connectedPlayersMap[playerID].currentHand.push(runtimeEngineGameState.deckStream.pop());
+            }
+        });
+
+        let initialDrawnFaceCard = runtimeEngineGameState.deckStream.pop();
+        while (initialDrawnFaceCard.color === "wild") {
+            runtimeEngineGameState.deckStream.unshift(initialDrawnFaceCard);
+            initialDrawnFaceCard = runtimeEngineGameState.pop();
+        }
+        
+        runtimeEngineGameState.discardHistory.push(initialDrawnFaceCard);
+        runtimeEngineGameState.gameSystemActive = true;
+        runtimeEngineGameState.activeTurnIndex = 0;
+
+        transmitHostStateToNetworkPool();
+    }
+
+    viewDrawPileButton.addEventListener('click', () => {
+        if (!runtimeEngineGameState.gameSystemActive) return;
+        
+        if (stateIsHostRole) {
+            const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+            if (currentActiveTurnID !== computedMyPeerID) return;
+            if (runtimeEngineGameState.hasDrawnThisTurn) return;
+            executeCardDrawForPlayer(computedMyPeerID);
+        } else {
+            // Clients just blindly fire request to avoid lock issues
+            dataChannelConnection.send({ type: "REQUEST_ACTION_DRAW" });
+        }
+    });
+
+    btnPassTurn.addEventListener('click', () => {
+        if (!runtimeEngineGameState.gameSystemActive) return;
+
+        if (stateIsHostRole) {
+            const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+            if (currentActiveTurnID !== computedMyPeerID) return;
+            executePassTurnAction();
+        } else {
+            dataChannelConnection.send({ type: "REQUEST_ACTION_PASS" });
+        }
+    });
+
+    function executeCardDrawForPlayer(targetPlayerID) {
+        if (runtimeEngineGameState.deckStream.length === 0) {
+            const currentFaceUpDiscard = runtimeEngineGameState.discardHistory.pop();
+            runtimeEngineGameState.deckStream = runtimeEngineGameState.discardHistory.sort(() => Math.random() - 0.5);
+            runtimeEngineGameState.discardHistory = [currentFaceUpDiscard];
+        }
+
+        runtimeEngineGameState.connectedPlayersMap[targetPlayerID].currentHand.push(runtimeEngineGameState.deckStream.pop());
+        runtimeEngineGameState.hasDrawnThisTurn = true; 
+        transmitHostStateToNetworkPool();
+    }
+
+    function executePassTurnAction() {
+        runtimeEngineGameState.hasDrawnThisTurn = false;
+        progressGameTurnTrack();
+        transmitHostStateToNetworkPool();
+    }
+
+    function routeIncomingNetworkPackets(receivedPacket, senderPeerID) {
+        if (stateIsHostRole) {
+            if (receivedPacket.type === "REQUEST_ACTION_PLAY") {
+                const verifiedActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+                if (senderPeerID !== verifiedActiveTurnID) return;
+                evaluateAndExecuteCardPlacement(senderPeerID, receivedPacket.cardUniqueID, receivedPacket.selectedWildColor);
+            }
+            if (receivedPacket.type === "REQUEST_ACTION_DRAW") {
+                // Host forces the draw instantly for the sender
+                executeCardDrawForPlayer(senderPeerID);
+            }
+            if (receivedPacket.type === "REQUEST_ACTION_PASS") {
+                const verifiedActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+                if (senderPeerID !== verifiedActiveTurnID) return;
+                executePassTurnAction();
+            }
+            if (receivedPacket.type === "REQUEST_MATCH_RESTART") {
+                initiateMatchSetupCycle();
+            }
+        } else {
+            if (receivedPacket.type === "SYSTEM_ENGINE_SYNC") {
+                synchronizeClientUserInterface(receivedPacket.payload);
+            }
+        }
+    }
+
+    let pendingWildCardObject = null; 
+
+    function evaluateAndExecuteCardPlacement(playerID, cardID, targetWildColor = "") {
+        let targetHand = runtimeEngineGameState.connectedPlayersMap[playerID].currentHand;
+        let cardIndex = targetHand.findIndex(card => card.uniqueID === cardID);
+        if (cardIndex === -1) return;
+
+        let selectedCard = targetHand[cardIndex];
+        let structuralTopDiscardCard = runtimeEngineGameState.discardHistory[runtimeEngineGameState.discardHistory.length - 1];
+
+        let ruleMatchPass = false;
+        if (selectedCard.color === "wild") {
+            ruleMatchPass = true;
+        } else if (runtimeEngineGameState.forcedDeclaredColor !== "" && selectedCard.color === runtimeEngineGameState.forcedDeclaredColor) {
+            ruleMatchPass = true;
+        } else if (runtimeEngineGameState.forcedDeclaredColor === "" && selectedCard.color === structuralTopDiscardCard.color) {
+            ruleMatchPass = true;
+        } else if (selectedCard.value === structuralTopDiscardCard.value) {
+            ruleMatchPass = true;
+        }
+
+        if (!ruleMatchPass) return;
+
+        if (selectedCard.color === "wild" && targetWildColor === "") {
+            if (playerID === computedMyPeerID) {
+                pendingWildCardObject = selectedCard;
+                overlayWildModal.classList.add('modal-open');
+            }
+            return; 
+        }
+
+        targetHand.splice(cardIndex, 1);
+        runtimeEngineGameState.discardHistory.push(selectedCard);
+
+        if (targetHand.length === 0) {
+            runtimeEngineGameState.gameSystemActive = false;
+            runtimeEngineGameState.matchWinnerID = playerID;
+            transmitHostStateToNetworkPool();
+            return;
+        }
+
+        if (selectedCard.color !== "wild") {
+            runtimeEngineGameState.forcedDeclaredColor = "";
+        } else if (targetWildColor !== "") {
+            runtimeEngineGameState.forcedDeclaredColor = targetWildColor;
+        }
+
+        // 2-PLAYER RULES: Skip (🚫) and Reverse (⇄) mean you skip your opponent's turn. 
+        // This means you get another turn immediately, so we don't cycle the Turn Track.
+        let grantExtraTurn = false;
+        let drawPenaltyCount = 0;
+
+        if (selectedCard.value === "🚫" || selectedCard.value === "⇄") {
+            grantExtraTurn = true;
+        } else if (selectedCard.value === "+2") {
+            grantExtraTurn = true;
+            drawPenaltyCount = 2;
+        } else if (selectedCard.value === "+4") {
+            grantExtraTurn = true;
+            drawPenaltyCount = 4;
+        }
+
+        if (drawPenaltyCount > 0) {
+            let penalizedPlayerID = runtimeEngineGameState.playerTurnExecutionOrder.find(id => id !== playerID);
+            for (let penaltyStep = 0; penaltyStep < drawPenaltyCount; penaltyStep++) {
+                if (runtimeEngineGameState.deckStream.length === 0) {
+                    const topDiscardCopy = runtimeEngineGameState.discardHistory.pop();
+                    runtimeEngineGameState.deckStream = runtimeEngineGameState.discardHistory.sort(() => Math.random() - 0.5);
+                    runtimeEngineGameState.discardHistory = [topDiscardCopy];
+                }
+                runtimeEngineGameState.connectedPlayersMap[penalizedPlayerID].currentHand.push(runtimeEngineGameState.deckStream.pop());
+            }
+        }
+
+        // Wipe drawing blocking history clean
+        runtimeEngineGameState.hasDrawnThisTurn = false;
+        
+        if (!grantExtraTurn) {
+            progressGameTurnTrack();
+        }
+        
+        transmitHostStateToNetworkPool();
+    }
+
+    function progressGameTurnTrack() {
+        let totalActivePlayersCount = runtimeEngineGameState.playerTurnExecutionOrder.length;
+        runtimeEngineGameState.activeTurnIndex = (runtimeEngineGameState.activeTurnIndex + 1) % totalActivePlayersCount;
+    }
+
+    function selectWildColorFinal(colorStringInput) {
+        overlayWildModal.classList.remove('modal-open');
+        const colorGradients = {
+            red: "linear-gradient(135deg, #ff3b30, #c61a09)",
+            yellow: "linear-gradient(135deg, #ffcc00, #d4a017)",
+            green: "linear-gradient(135deg, #34c759, #1b8a34)",
+            blue: "linear-gradient(135deg, #007aff, #0b53a7)"
+        };
+
+        if (stateIsHostRole) {
+            if (pendingWildCardObject) {
+                pendingWildCardObject.background = colorGradients[colorStringInput];
+                evaluateAndExecuteCardPlacement(computedMyPeerID, pendingWildCardObject.uniqueID, colorStringInput);
+                pendingWildCardObject = null;
+            }
+        } else {
+            if (localClientHandWildBackupID !== "") {
+                dataChannelConnection.send({
+                    type: "REQUEST_ACTION_PLAY",
+                    cardUniqueID: localClientHandWildBackupID,
+                    selectedWildColor: colorStringInput
+                });
+                localClientHandWildBackupID = "";
+            }
+        }
+    }
+
+    function transmitHostStateToNetworkPool() {
+        establishedConnectionsPool.forEach(activeConnectionNode => {
+            let hostHandSize = runtimeEngineGameState.connectedPlayersMap[computedMyPeerID].currentHand.length;
+            
+            activeConnectionNode.send({
+                type: "SYSTEM_ENGINE_SYNC",
+                payload: {
+                    faceUpTopDiscardCard: runtimeEngineGameState.discardHistory[runtimeEngineGameState.discardHistory.length - 1],
+                    currentActiveTurnID: runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex],
+                    engineActiveStatus: runtimeEngineGameState.gameSystemActive,
+                    clientTargetHandArray: runtimeEngineGameState.connectedPlayersMap[activeConnectionNode.peer].currentHand,
+                    opponentHandCount: hostHandSize,
+                    forcedActiveColorLabel: runtimeEngineGameState.forcedDeclaredColor,
+                    hasDrawnThisTurn: runtimeEngineGameState.hasDrawnThisTurn,
+                    matchWinnerID: runtimeEngineGameState.matchWinnerID
+                }
+            });
+        });
+
+        let guestPlayerID = runtimeEngineGameState.playerTurnExecutionOrder.find(id => id !== computedMyPeerID);
+        let guestHandSize = guestPlayerID ? runtimeEngineGameState.connectedPlayersMap[guestPlayerID].currentHand.length : 0;
+
+        synchronizeClientUserInterface({
+            faceUpTopDiscardCard: runtimeEngineGameState.discardHistory[runtimeEngineGameState.discardHistory.length - 1],
+            currentActiveTurnID: runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex],
+            engineActiveStatus: runtimeEngineGameState.gameSystemActive,
+            clientTargetHandArray: runtimeEngineGameState.connectedPlayersMap[computedMyPeerID].currentHand,
+            opponentHandCount: guestHandSize,
+            forcedActiveColorLabel: runtimeEngineGameState.forcedDeclaredColor,
+            hasDrawnThisTurn: runtimeEngineGameState.hasDrawnThisTurn,
+            matchWinnerID: runtimeEngineGameState.matchWinnerID
+        });
+    }
+
+    let localClientHandWildBackupID = ""; 
+
+    function synchronizeClientUserInterface(syncPayloadData) {
+        if (syncPayloadData.matchWinnerID !== "") {
+            overlayVictory.classList.add('victory-open');
+            if (syncPayloadData.matchWinnerID === computedMyPeerID) {
+                txtVictoryTitle.innerText = "🏆 VICTORY!";
+                txtVictoryTitle.className = "victory-title title-win";
+            } else {
+                txtVictoryTitle.innerText = "💥 DEFEAT";
+                txtVictoryTitle.className = "victory-title title-lose";
+            }
+            return;
+        } else {
+            overlayVictory.classList.remove('victory-open');
+        }
+
+        if (!syncPayloadData.engineActiveStatus) return;
+        
+        layoutHostControlBar.classList.add('hidden');
+        const verificationMyTurnStatus = syncPayloadData.currentActiveTurnID === computedMyPeerID;
+        
+        if (verificationMyTurnStatus) {
+            txtStatus.innerText = "🟢 YOUR TURN!";
+            txtStatus.style.color = "#34c759";
+            
+            if (syncPayloadData.hasDrawnThisTurn) {
+                btnPassTurn.classList.remove('hidden');
+                viewDrawPileButton.classList.remove('deck-active-glow');
+            } else {
+                btnPassTurn.classList.add('hidden');
+                viewDrawPileButton.classList.add('deck-active-glow');
+            }
+        } else {
+            txtStatus.innerText = "⏳ OPPONENT'S TURN...";
+            txtStatus.style.color = "#ffcc00";
+            btnPassTurn.classList.add('hidden');
+            viewDrawPileButton.classList.remove('deck-active-glow');
+        }
+
+        if (syncPayloadData.forcedActiveColorLabel !== "") {
+            txtStatus.innerText += ` (${syncPayloadData.forcedActiveColorLabel.toUpperCase()})`;
+        }
+
+        if (syncPayloadData.faceUpTopDiscardCard) {
+            viewPlaceholderDiscard.innerHTML = "";
+            viewPlaceholderDiscard.style.border = "none";
+            const topDiscardElement = createProceduralCardElement(syncPayloadData.faceUpTopDiscardCard);
+            viewPlaceholderDiscard.appendChild(topDiscardElement);
+        }
+
+        if (syncPayloadData.opponentHandCount !== undefined) {
+            txtOpponentCardsLabel.innerText = syncPayloadData.opponentHandCount;
+        }
+
+        poolHandScrollTrack.innerHTML = "";
+        lblHandCount.innerText = `Cards: ${syncPayloadData.clientTargetHandArray.length}`;
+
+        syncPayloadData.clientTargetHandArray.forEach(cardObject => {
+            const masterWrapperNode = document.createElement('div');
+            masterWrapperNode.className = "hand-card-wrapper";
+            
+            const interactiveCardNode = createProceduralCardElement(cardObject);
+            
+            if (verificationMyTurnStatus) {
+                let playableIndicatorPass = false;
+                let topCard = syncPayloadData.faceUpTopDiscardCard;
+                
+                if (cardObject.color === "wild") {
+                    playableIndicatorPass = true;
+                } else if (syncPayloadData.forcedActiveColorLabel !== "" && cardObject.color === syncPayloadData.forcedActiveColorLabel) {
+                    playableIndicatorPass = true;
+                } else if (syncPayloadData.forcedActiveColorLabel === "" && cardObject.color === topCard.color) {
+                    playableIndicatorPass = true;
+                } else if (cardObject.value === topCard.value) {
+                    playableIndicatorPass = true;
+                }
+
+                if (playableIndicatorPass) {
+                    interactiveCardNode.classList.add('active-glow');
+                }
+            }
+
+            interactiveCardNode.addEventListener('click', () => {
+                if (!verificationMyTurnStatus) return;
+
+                if (cardObject.color === "wild") {
+                    if (stateIsHostRole) {
+                        pendingWildCardObject = cardObject;
+                        overlayWildModal.classList.add('modal-open');
+                    } else {
+                        localClientHandWildBackupID = cardObject.uniqueID;
+                        overlayWildModal.classList.add('modal-open');
+                    }
+                } else {
+                    if (stateIsHostRole) {
+                        evaluateAndExecuteCardPlacement(computedMyPeerID, cardObject.uniqueID);
+                    } else {
+                        dataChannelConnection.send({
+                            type: "REQUEST_ACTION_PLAY",
+                            cardUniqueID: cardObject.uniqueID,
+                            selectedWildColor: ""
+                        });
+                    }
+                }
+            });
+
+            masterWrapperNode.appendChild(interactiveCardNode);
+            poolHandScrollTrack.appendChild(masterWrapperNode);
+        });
+    }
+
+    btnRestartGame.addEventListener('click', () => {
+        if (stateIsHostRole) {
+            initiateMatchSetupCycle();
+        } else {
+            dataChannelConnection.send({ type: "REQUEST_MATCH_RESTART" });
+        }
+    });
+    </script>
+</body>
+</html>
