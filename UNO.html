@@ -686,14 +686,44 @@
             temporaryDeckArray.push({ uniqueID: `card_${internalCardID++}`, color: "wild", value: "+4", background: stylesMap["wild"], textColor: "#ffffff" });
         }
 
-        for (let endPointer = temporaryDeckArray.length - 1; endPointer > 0; endPointer--) {
+        return shuffleCardCollection(temporaryDeckArray);
+    }
+
+    function shuffleCardCollection(cardCollection) {
+        for (let endPointer = cardCollection.length - 1; endPointer > 0; endPointer--) {
             const targetedRandomIndex = Math.floor(Math.random() * (endPointer + 1));
-            const placeholderValue = temporaryDeckArray[endPointer];
-            temporaryDeckArray[endPointer] = temporaryDeckArray[targetedRandomIndex];
-            temporaryDeckArray[targetedRandomIndex] = placeholderValue;
+            const placeholderValue = cardCollection[endPointer];
+            cardCollection[endPointer] = cardCollection[targetedRandomIndex];
+            cardCollection[targetedRandomIndex] = placeholderValue;
         }
 
-        return temporaryDeckArray;
+        return cardCollection;
+    }
+
+    function replenishDrawPileFromDiscard() {
+        if (runtimeEngineGameState.deckStream.length > 0) return true;
+        if (runtimeEngineGameState.discardHistory.length <= 1) return false;
+
+        const currentFaceUpDiscard = runtimeEngineGameState.discardHistory.pop();
+        runtimeEngineGameState.deckStream = shuffleCardCollection([...runtimeEngineGameState.discardHistory]);
+        runtimeEngineGameState.discardHistory = [currentFaceUpDiscard];
+
+        return runtimeEngineGameState.deckStream.length > 0;
+    }
+
+    function drawCardFromDeck() {
+        if (!replenishDrawPileFromDiscard()) return null;
+        return runtimeEngineGameState.deckStream.pop() || null;
+    }
+
+    function canPlayerDraw(playerID) {
+        const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+        return runtimeEngineGameState.gameSystemActive && currentActiveTurnID === playerID && !runtimeEngineGameState.hasDrawnThisTurn;
+    }
+
+    function canPlayerPass(playerID) {
+        const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+        return runtimeEngineGameState.gameSystemActive && currentActiveTurnID === playerID && runtimeEngineGameState.hasDrawnThisTurn;
     }
 
     function createProceduralCardElement(cardObject) {
@@ -815,12 +845,23 @@
             }
         });
 
-        let initialDrawnFaceCard = runtimeEngineGameState.deckStream.pop();
-        while (initialDrawnFaceCard.color === "wild") {
-            runtimeEngineGameState.deckStream.unshift(initialDrawnFaceCard);
-            initialDrawnFaceCard = runtimeEngineGameState.pop();
+        let initialDrawnFaceCard = null;
+        const initialCardSearchLimit = runtimeEngineGameState.deckStream.length;
+
+        for (let drawAttempt = 0; drawAttempt < initialCardSearchLimit; drawAttempt++) {
+            const candidateCard = runtimeEngineGameState.deckStream.pop();
+            if (!candidateCard) break;
+
+            if (candidateCard.color !== "wild") {
+                initialDrawnFaceCard = candidateCard;
+                break;
+            }
+
+            runtimeEngineGameState.deckStream.unshift(candidateCard);
         }
-        
+
+        if (!initialDrawnFaceCard) return;
+
         runtimeEngineGameState.discardHistory.push(initialDrawnFaceCard);
         runtimeEngineGameState.gameSystemActive = true;
         runtimeEngineGameState.activeTurnIndex = 0;
@@ -829,44 +870,39 @@
     }
 
     viewDrawPileButton.addEventListener('click', () => {
-        if (!runtimeEngineGameState.gameSystemActive) return;
-        
         if (stateIsHostRole) {
-            const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
-            if (currentActiveTurnID !== computedMyPeerID) return;
-            if (runtimeEngineGameState.hasDrawnThisTurn) return;
+            if (!canPlayerDraw(computedMyPeerID)) return;
             executeCardDrawForPlayer(computedMyPeerID);
         } else {
-            // Clients just blindly fire request to avoid lock issues
+            if (!dataChannelConnection) return;
             dataChannelConnection.send({ type: "REQUEST_ACTION_DRAW" });
         }
     });
 
     btnPassTurn.addEventListener('click', () => {
-        if (!runtimeEngineGameState.gameSystemActive) return;
-
         if (stateIsHostRole) {
-            const currentActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
-            if (currentActiveTurnID !== computedMyPeerID) return;
+            if (!canPlayerPass(computedMyPeerID)) return;
             executePassTurnAction();
         } else {
+            if (!dataChannelConnection) return;
             dataChannelConnection.send({ type: "REQUEST_ACTION_PASS" });
         }
     });
 
     function executeCardDrawForPlayer(targetPlayerID) {
-        if (runtimeEngineGameState.deckStream.length === 0) {
-            const currentFaceUpDiscard = runtimeEngineGameState.discardHistory.pop();
-            runtimeEngineGameState.deckStream = runtimeEngineGameState.discardHistory.sort(() => Math.random() - 0.5);
-            runtimeEngineGameState.discardHistory = [currentFaceUpDiscard];
-        }
+        if (!canPlayerDraw(targetPlayerID)) return;
+        const drawnCard = drawCardFromDeck();
+        if (!drawnCard) return;
 
-        runtimeEngineGameState.connectedPlayersMap[targetPlayerID].currentHand.push(runtimeEngineGameState.deckStream.pop());
+        runtimeEngineGameState.connectedPlayersMap[targetPlayerID].currentHand.push(drawnCard);
         runtimeEngineGameState.hasDrawnThisTurn = true; 
         transmitHostStateToNetworkPool();
     }
 
     function executePassTurnAction() {
+        const activePlayerID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+        if (!canPlayerPass(activePlayerID)) return;
+
         runtimeEngineGameState.hasDrawnThisTurn = false;
         progressGameTurnTrack();
         transmitHostStateToNetworkPool();
@@ -880,7 +916,8 @@
                 evaluateAndExecuteCardPlacement(senderPeerID, receivedPacket.cardUniqueID, receivedPacket.selectedWildColor);
             }
             if (receivedPacket.type === "REQUEST_ACTION_DRAW") {
-                // Host forces the draw instantly for the sender
+                const verifiedActiveTurnID = runtimeEngineGameState.playerTurnExecutionOrder[runtimeEngineGameState.activeTurnIndex];
+                if (senderPeerID !== verifiedActiveTurnID) return;
                 executeCardDrawForPlayer(senderPeerID);
             }
             if (receivedPacket.type === "REQUEST_ACTION_PASS") {
@@ -963,12 +1000,9 @@
         if (drawPenaltyCount > 0) {
             let penalizedPlayerID = runtimeEngineGameState.playerTurnExecutionOrder.find(id => id !== playerID);
             for (let penaltyStep = 0; penaltyStep < drawPenaltyCount; penaltyStep++) {
-                if (runtimeEngineGameState.deckStream.length === 0) {
-                    const topDiscardCopy = runtimeEngineGameState.discardHistory.pop();
-                    runtimeEngineGameState.deckStream = runtimeEngineGameState.discardHistory.sort(() => Math.random() - 0.5);
-                    runtimeEngineGameState.discardHistory = [topDiscardCopy];
-                }
-                runtimeEngineGameState.connectedPlayersMap[penalizedPlayerID].currentHand.push(runtimeEngineGameState.deckStream.pop());
+                const penaltyCard = drawCardFromDeck();
+                if (!penaltyCard) break;
+                runtimeEngineGameState.connectedPlayersMap[penalizedPlayerID].currentHand.push(penaltyCard);
             }
         }
 
